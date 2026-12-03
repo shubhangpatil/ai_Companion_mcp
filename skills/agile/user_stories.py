@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from skills._common import optional_str
 from skills.agile._base import AgileSkillResult, MarkdownAgileSkill
 
 
@@ -16,10 +17,12 @@ class UserStoriesSkill(MarkdownAgileSkill):
         definition_of_done: str = "",
     ) -> AgileSkillResult:
         cleaned_requirements = self._require_non_empty(requirements, "requirements")
+        cleaned_persona = optional_str(persona, "persona")
+        cleaned_dod = optional_str(definition_of_done, "definition_of_done")
         sections = [
             ("Requirements / Feature Scope", cleaned_requirements),
-            ("Target Persona", persona),
-            ("Team Definition of Done", definition_of_done),
+            ("Target Persona", cleaned_persona),
+            ("Team Definition of Done", cleaned_dod),
             (
                 "Output Format",
                 "For each story provide:\n"
@@ -32,7 +35,7 @@ class UserStoriesSkill(MarkdownAgileSkill):
         return self._generate_result(
             sections,
             metadata={
-                "persona": persona.strip() or None,
-                "has_definition_of_done": bool(definition_of_done.strip()),
+                "persona": cleaned_persona or None,
+                "has_definition_of_done": bool(cleaned_dod),
             },
         )

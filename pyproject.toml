@@ -1,17 +1,29 @@
 [project]
 name = "ai-companion_mcp"
 version = "0.1.0"
-description = "Add "
+description = "Local company AI companion MCP server"
 readme = "README.md"
 authors = [
     { name = "shubhang patil", email = "shubhang.patil@thalesgroup.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "httpx>=0.28.1",
+    "mcp>=1.28.1",
+]
 
 [project.scripts]
-ai-companion_mcp = "ai_companion_mcp:main"
+ai-companion_mcp = "mcp_server:main"
 
 [build-system]
-requires = ["uv_build>=0.13.10,<0.14.0"]
-build-backend = "uv_build"
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["mcp_server"]
+
+[tool.setuptools.packages.find]
+include = ["config*", "llm*", "orchestrator*", "security*", "skills*"]
+
+[tool.setuptools.package-data]
+"skills.agile" = ["*.md"]

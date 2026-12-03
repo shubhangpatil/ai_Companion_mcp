@@ -7,7 +7,9 @@ from typing import Sequence
 from skills._common import (
     LocalLLMClient,
     format_sections,
+    optional_str,
     read_safe_local_file,
+    require_sequence,
     truncate_text,
 )
 from skills.meetings.prompts import MEETINGS_MODE_INSTRUCTIONS, MEETINGS_SYSTEM_PROMPT
@@ -55,12 +57,12 @@ class MeetingsSkill:
         attendees: Sequence[str] | None = None,
         meeting_date: str = "",
     ) -> MeetingResult:
-        normalized_mode = mode.strip().lower()
+        normalized_mode = optional_str(mode, "mode").lower()
         if normalized_mode not in MEETINGS_MODE_INSTRUCTIONS:
             valid = ", ".join(sorted(MEETINGS_MODE_INSTRUCTIONS))
             raise ValueError(f"Unsupported meeting mode '{mode}'. Choose from: {valid}")
 
-        cleaned_notes = notes.strip()
+        cleaned_notes = optional_str(notes, "notes")
         loaded_file: str | None = None
         if transcript_path is not None:
             file_text, loaded_file = read_safe_local_file(
@@ -73,12 +75,20 @@ class MeetingsSkill:
         if not cleaned_notes:
             raise ValueError("Provide meeting notes or a readable transcript_path.")
 
+        cleaned_title = optional_str(title, "title")
+        cleaned_date = optional_str(meeting_date, "meeting_date")
+        raw_attendees = require_sequence(attendees, "attendees")
+        cleaned_attendees = [
+            optional_str(a, "attendees item")
+            for a in raw_attendees
+            if optional_str(a, "attendees item")
+        ]
+
         meta_lines: list[str] = []
-        if title.strip():
-            meta_lines.append(f"Title: {title.strip()}")
-        if meeting_date.strip():
-            meta_lines.append(f"Date: {meeting_date.strip()}")
-        cleaned_attendees = [a.strip() for a in (attendees or []) if a and a.strip()]
+        if cleaned_title:
+            meta_lines.append(f"Title: {cleaned_title}")
+        if cleaned_date:
+            meta_lines.append(f"Date: {cleaned_date}")
         if cleaned_attendees:
             meta_lines.append(f"Attendees: {', '.join(cleaned_attendees)}")
 
@@ -95,8 +105,8 @@ class MeetingsSkill:
             mode=normalized_mode,
             output=output,
             metadata={
-                "title": title.strip() or None,
-                "meeting_date": meeting_date.strip() or None,
+                "title": cleaned_title or None,
+                "meeting_date": cleaned_date or None,
                 "attendees": cleaned_attendees,
                 "transcript_file": loaded_file,
             },

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from skills.agile.code_review import CodeReviewSkill
 from skills.agile.requirements import RequirementsSkill
@@ -113,6 +115,18 @@ class TestProjectUpdatesSkill(unittest.TestCase):
                 skill.run()
             with self.assertRaises(ValueError):
                 skill.run(source_files=["../outside.md"])
+
+    def test_includes_git_log_when_requested(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            llm = FakeLLMClient("Changelog")
+            skill = ProjectUpdatesSkill(llm=llm, allowed_dir=tmpdir)
+            proc = subprocess.CompletedProcess(
+                args=["git"], returncode=0, stdout="abc1234 Add MCP tool\n", stderr=""
+            )
+            with patch("skills.project_updates.skill.subprocess.run", return_value=proc):
+                result = skill.run(repo_dir=tmpdir, include_git_log=True, commit_limit=5)
+            self.assertTrue(result.metadata["used_git_log"])
+            self.assertIn("abc1234 Add MCP tool", llm.calls[0][0])
 
 
 class TestAgileSkills(unittest.TestCase):

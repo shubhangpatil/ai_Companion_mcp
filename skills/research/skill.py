@@ -1,17 +1,18 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Sequence
 
-from skills._common import LocalLLMClient, format_sections, require_non_empty
+from skills._common import LocalLLMClient, format_sections, optional_str, require_non_empty
 from skills.research.prompts import RESEARCH_INSTRUCTIONS, RESEARCH_SYSTEM_PROMPT
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_EXTENSIONS: tuple[str, ...] = (".md", ".txt", ".rst", ".py", ".json", ".yaml", ".yml")
+DEFAULT_EXTENSIONS: tuple[str, ...] = (".md", ".txt", ".rst")
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,8 +68,15 @@ class ResearchSkill:
         extra_context: str = "",
     ) -> ResearchResult:
         cleaned_query = require_non_empty(query, "Research query")
-        if max_sources < 0:
-            raise ValueError("max_sources must be >= 0.")
+        cleaned_extra_context = optional_str(extra_context, "extra_context")
+        if not isinstance(max_sources, int) or isinstance(max_sources, bool) or not 0 <= max_sources <= 50:
+            raise ValueError("max_sources must be an integer between 0 and 50.")
+        if (
+            not isinstance(max_chars_per_source, int)
+            or isinstance(max_chars_per_source, bool)
+            or not 1 <= max_chars_per_source <= 20_000
+        ):
+            raise ValueError("max_chars_per_source must be an integer between 1 and 20000.")
 
         snippets = (
             self._search_local_files(
@@ -83,7 +91,7 @@ class ResearchSkill:
         prompt = self._build_prompt(
             query=cleaned_query,
             snippets=snippets,
-            extra_context=extra_context.strip(),
+            extra_context=cleaned_extra_context,
         )
         answer = self.llm.generate(prompt=prompt, system_prompt=self.system_prompt).strip()
 
@@ -91,7 +99,7 @@ class ResearchSkill:
             query=cleaned_query,
             answer=answer,
             sources=snippets,
-            used_local_context=bool(snippets or extra_context.strip()),
+            used_local_context=bool(snippets or cleaned_extra_context),
         )
 
     def _search_local_files(
@@ -131,18 +139,24 @@ class ResearchSkill:
 
     def _iter_safe_files(self, root: Path) -> Iterable[Path]:
         skip_dirs = {".git", ".venv", "venv", "__pycache__", "node_modules"}
-        for path in root.rglob("*"):
-            if any(part in skip_dirs or part.startswith(".") for part in path.parts):
-                continue
-            if not path.is_file() or path.suffix.lower() not in self.allowed_extensions:
-                continue
-            try:
-                resolved = path.resolve()
-                resolved.relative_to(root)
-                if resolved.stat().st_size <= self.max_file_bytes:
-                    yield resolved
-            except (OSError, ValueError):
-                continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            # Prune skipped/dot dirs in-place so os.walk never descends into them.
+            dirnames[:] = [
+                d for d in dirnames if d not in skip_dirs and not d.startswith(".")
+            ]
+            for filename in filenames:
+                if filename.startswith("."):
+                    continue
+                path = Path(dirpath) / filename
+                if path.suffix.lower() not in self.allowed_extensions:
+                    continue
+                try:
+                    resolved = path.resolve()
+                    resolved.relative_to(root)
+                    if resolved.stat().st_size <= self.max_file_bytes:
+                        yield resolved
+                except (OSError, ValueError):
+                    continue
 
     @staticmethod
     def _read_text_safely(path: Path) -> str:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from skills._common import optional_str
 from skills.agile._base import AgileSkillResult, MarkdownAgileSkill
 
 
@@ -16,10 +17,12 @@ class RequirementsSkill(MarkdownAgileSkill):
         constraints: str = "",
     ) -> AgileSkillResult:
         cleaned_notes = self._require_non_empty(notes, "notes")
+        cleaned_context = optional_str(project_context, "project_context")
+        cleaned_constraints = optional_str(constraints, "constraints")
         sections = [
             ("Stakeholder Notes", cleaned_notes),
-            ("Project Context", project_context),
-            ("Constraints", constraints),
+            ("Project Context", cleaned_context),
+            ("Constraints", cleaned_constraints),
             (
                 "Output Format",
                 "1. Functional Requirements (FR-*)\n"
@@ -32,7 +35,7 @@ class RequirementsSkill(MarkdownAgileSkill):
         return self._generate_result(
             sections,
             metadata={
-                "has_project_context": bool(project_context.strip()),
-                "has_constraints": bool(constraints.strip()),
+                "has_project_context": bool(cleaned_context),
+                "has_constraints": bool(cleaned_constraints),
             },
         )

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from skills._common import optional_str
 from skills.agile._base import AgileSkillResult, MarkdownAgileSkill
 
 
@@ -18,9 +19,15 @@ class SprintPlanningSkill(MarkdownAgileSkill):
         team_notes: str = "",
     ) -> AgileSkillResult:
         cleaned_backlog = self._require_non_empty(backlog, "backlog")
-        if team_capacity_points is not None and team_capacity_points <= 0:
+        cleaned_goal = optional_str(sprint_goal, "sprint_goal")
+        cleaned_team_notes = optional_str(team_notes, "team_notes")
+        if team_capacity_points is not None and (
+            not isinstance(team_capacity_points, int)
+            or isinstance(team_capacity_points, bool)
+            or team_capacity_points <= 0
+        ):
             raise ValueError("team_capacity_points must be > 0.")
-        if sprint_days <= 0:
+        if not isinstance(sprint_days, int) or isinstance(sprint_days, bool) or sprint_days <= 0:
             raise ValueError("sprint_days must be > 0.")
 
         capacity_lines = [f"Sprint Duration: {sprint_days} working days"]
@@ -30,8 +37,8 @@ class SprintPlanningSkill(MarkdownAgileSkill):
         sections = [
             ("Backlog Items", cleaned_backlog),
             ("Sprint Parameters", "\n".join(capacity_lines)),
-            ("Proposed Sprint Goal", sprint_goal),
-            ("Team Availability / Notes", team_notes),
+            ("Proposed Sprint Goal", cleaned_goal),
+            ("Team Availability / Notes", cleaned_team_notes),
             (
                 "Output Format",
                 "1. Recommended Sprint Goal\n"

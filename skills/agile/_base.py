@@ -2,12 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
 
-
-class LocalLLMClient(Protocol):
-    def generate(self, prompt: str, system_prompt: str | None = None) -> str:
-        ...
+from skills._common import LocalLLMClient, format_sections, require_non_empty
 
 
 @dataclass(slots=True)
@@ -47,28 +43,14 @@ class MarkdownAgileSkill:
             raise FileNotFoundError(f"Prompt template not found: {prompt_path}")
         return prompt_path.read_text(encoding="utf-8").strip()
 
-    @staticmethod
-    def _require_non_empty(value: str, field_name: str) -> str:
-        cleaned = value.strip()
-        if not cleaned:
-            raise ValueError(f"{field_name} must not be empty.")
-        return cleaned
-
-    @staticmethod
-    def _format_sections(sections: list[tuple[str, str]]) -> str:
-        parts = [
-            f"## {title}\n{body.strip()}"
-            for title, body in sections
-            if body and body.strip()
-        ]
-        return "\n\n".join(parts)
+    _require_non_empty = staticmethod(require_non_empty)
 
     def _generate_result(
         self,
         sections: list[tuple[str, str]],
         metadata: dict[str, object] | None = None,
     ) -> AgileSkillResult:
-        prompt = self._format_sections(sections)
+        prompt = format_sections(sections)
         answer = self.llm.generate(prompt=prompt, system_prompt=self.system_prompt).strip()
         return AgileSkillResult(
             skill=self.name,

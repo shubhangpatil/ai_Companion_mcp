@@ -9,7 +9,9 @@ from typing import Sequence
 from skills._common import (
     LocalLLMClient,
     format_sections,
+    optional_str,
     read_safe_local_file,
+    require_sequence,
     truncate_text,
 )
 from skills.project_updates.prompts import (
@@ -66,17 +68,17 @@ class ProjectUpdatesSkill:
         include_git_log: bool = False,
         commit_limit: int = 15,
     ) -> ProjectUpdateResult:
-        normalized_audience = audience.strip().lower()
+        normalized_audience = optional_str(audience, "audience").lower()
         if normalized_audience not in AUDIENCE_INSTRUCTIONS:
             valid = ", ".join(sorted(AUDIENCE_INSTRUCTIONS))
             raise ValueError(f"Unsupported audience '{audience}'. Choose from: {valid}")
-        if commit_limit <= 0:
-            raise ValueError("commit_limit must be > 0.")
+        if not isinstance(commit_limit, int) or isinstance(commit_limit, bool) or not 1 <= commit_limit <= 500:
+            raise ValueError("commit_limit must be an integer between 1 and 500.")
 
         file_root = Path(repo_dir).resolve() if repo_dir is not None else self.allowed_dir
         loaded_files: list[str] = []
         file_sections: list[str] = []
-        for path in source_files or []:
+        for path in require_sequence(source_files, "source_files"):
             content, label = read_safe_local_file(
                 path,
                 allowed_dir=file_root,
@@ -89,26 +91,30 @@ class ProjectUpdatesSkill:
         if include_git_log and repo_dir is not None:
             git_commits = self._read_recent_commits(Path(repo_dir).resolve(), limit=commit_limit)
 
-        cleaned_updates = updates.strip()
-        if not any((cleaned_updates, file_sections, git_commits, blockers.strip(), next_steps.strip())):
+        cleaned_updates = optional_str(updates, "updates")
+        cleaned_project = optional_str(project_name, "project_name")
+        cleaned_period = optional_str(period, "period")
+        cleaned_blockers = optional_str(blockers, "blockers")
+        cleaned_next_steps = optional_str(next_steps, "next_steps")
+        if not any((cleaned_updates, file_sections, git_commits, cleaned_blockers, cleaned_next_steps)):
             raise ValueError(
                 "Provide update notes, source_files, blockers/next_steps, or a repo_dir with git history."
             )
 
         header_lines: list[str] = []
-        if project_name.strip():
-            header_lines.append(f"Project: {project_name.strip()}")
-        if period.strip():
-            header_lines.append(f"Reporting Period: {period.strip()}")
+        if cleaned_project:
+            header_lines.append(f"Project: {cleaned_project}")
+        if cleaned_period:
+            header_lines.append(f"Reporting Period: {cleaned_period}")
 
         prompt = format_sections(
             [
                 ("Project Info", "\n".join(header_lines)),
                 ("Raw Progress Notes", truncate_text(cleaned_updates, self.max_context_chars)),
                 ("Local Status Files", truncate_text("\n\n".join(file_sections), self.max_context_chars)),
-                ("Recent Git Commits", git_commits),
-                ("Blockers / Risks", blockers.strip()),
-                ("Planned Next Steps", next_steps.strip()),
+                ("Recent Git Commits", truncate_text(git_commits, self.max_context_chars)),
+                ("Blockers / Risks", cleaned_blockers),
+                ("Planned Next Steps", cleaned_next_steps),
                 ("Instructions", AUDIENCE_INSTRUCTIONS[normalized_audience]),
             ]
         )
@@ -118,8 +124,8 @@ class ProjectUpdatesSkill:
             audience=normalized_audience,
             output=output,
             metadata={
-                "project_name": project_name.strip() or None,
-                "period": period.strip() or None,
+                "project_name": cleaned_project or None,
+                "period": cleaned_period or None,
                 "source_files": loaded_files,
                 "used_git_log": bool(git_commits),
             },
